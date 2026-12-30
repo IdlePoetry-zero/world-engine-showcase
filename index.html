@@ -1,0 +1,1083 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>万象世界引擎 · World Engine — 技术架构、设计理念与工程实测</title>
+  <style>
+    :root {
+      --bg-0: #070b10;
+      --bg-1: #0c121b;
+      --bg-2: #121b27;
+      --bg-3: #182434;
+      --line: rgba(196, 218, 240, 0.11);
+      --line-strong: rgba(196, 218, 240, 0.22);
+      --text-0: #edf3f9;
+      --text-1: #a4b5c7;
+      --text-2: #6f8297;
+      --sky: #38bdf8;
+      --sky-soft: rgba(56, 189, 248, 0.12);
+      --teal: #2dd4bf;
+      --teal-soft: rgba(45, 212, 191, 0.12);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.13);
+      --green: #34d399;
+      --green-soft: rgba(52, 211, 153, 0.12);
+      --coral: #fb7185;
+      --radius: 10px;
+      --mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; background: var(--bg-0); color: var(--text-0); font-family: var(--sans); }
+    body {
+      background:
+        linear-gradient(rgba(56,189,248,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(56,189,248,0.03) 1px, transparent 1px),
+        radial-gradient(1100px 560px at 85% -5%, rgba(45, 212, 191, 0.09), transparent 60%),
+        radial-gradient(900px 500px at 10% 25%, rgba(56, 189, 248, 0.06), transparent 60%),
+        var(--bg-0);
+      background-size: 48px 48px, 48px 48px, auto, auto, auto;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #scroll-progress {
+      position: fixed; top: 0; left: 0; height: 2px; width: 0%;
+      background: linear-gradient(90deg, var(--teal), var(--sky), var(--amber));
+      z-index: 200; transition: width 0.08s linear;
+    }
+
+    /* Top Nav */
+    .topnav {
+      position: fixed; top: 0; left: 0; right: 0; height: 60px;
+      background: rgba(7, 11, 16, 0.86); backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--line); z-index: 150;
+      display: flex; align-items: center; justify-content: space-between; padding: 0 28px;
+    }
+    .brand { display: flex; align-items: center; gap: 11px; text-decoration: none; color: var(--text-0); }
+    .brand-mark {
+      width: 28px; height: 28px; border-radius: 6px; border: 1.5px solid var(--teal);
+      background: var(--teal-soft); color: var(--teal); font-family: var(--mono);
+      font-size: 11.5px; font-weight: 700; display: grid; place-items: center;
+    }
+    .brand-title { font-family: var(--mono); font-weight: 700; letter-spacing: 0.08em; font-size: 14px; }
+    .brand-sub {
+      font-family: var(--mono); font-size: 11px; color: var(--text-2);
+      padding: 2px 7px; border: 1px solid var(--line); border-radius: 4px;
+    }
+    .nav-links { display: flex; align-items: center; gap: 20px; list-style: none; }
+    .nav-links a { color: var(--text-1); text-decoration: none; font-size: 13px; transition: color 0.16s; }
+    .nav-links a:hover { color: var(--teal); }
+    .nav-actions { display: flex; gap: 10px; align-items: center; }
+    .btn-ghost {
+      background: rgba(255,255,255,0.03); border: 1px solid var(--line-strong); color: var(--text-0);
+      padding: 6px 12px; border-radius: 6px; font-size: 12px; cursor: pointer; font-family: var(--mono);
+      transition: all 0.16s; text-decoration: none;
+    }
+    .btn-ghost:hover { border-color: var(--teal); color: var(--teal); background: var(--teal-soft); }
+
+    .container { max-width: 1240px; margin: 0 auto; padding: 0 28px; }
+    section { padding: 84px 0; border-bottom: 1px solid var(--line); }
+    .sec-kicker {
+      font-family: var(--mono); font-size: 11.5px; letter-spacing: 0.16em; text-transform: uppercase;
+      color: var(--teal); margin-bottom: 10px; display: inline-flex; align-items: center; gap: 8px;
+    }
+    .sec-kicker::before { content: ""; width: 16px; height: 1px; background: var(--teal); }
+    .sec-title { font-size: clamp(25px, 3vw, 35px); font-weight: 700; letter-spacing: -0.015em; margin-bottom: 12px; }
+    .sec-lead { color: var(--text-1); max-width: 820px; font-size: 15px; margin-bottom: 34px; }
+
+    /* Hero */
+    .hero { padding: 122px 0 68px; border-bottom: 1px solid var(--line); position: relative; }
+    .hero-grid { display: grid; grid-template-columns: 1.25fr 0.95fr; gap: 34px; align-items: center; }
+    .hero-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+    .badge {
+      font-family: var(--mono); font-size: 11px; padding: 4px 10px; border-radius: 4px;
+      border: 1px solid var(--line-strong); background: rgba(12, 18, 27, 0.85); color: var(--text-1);
+    }
+    .badge.teal { border-color: rgba(45,212,191,0.45); color: var(--teal); background: var(--teal-soft); }
+    .badge.sky { border-color: rgba(56,189,248,0.45); color: var(--sky); background: var(--sky-soft); }
+    .badge.amber { border-color: rgba(245,158,11,0.45); color: var(--amber); background: var(--amber-soft); }
+    .hero h1 { font-size: clamp(34px, 4.4vw, 52px); font-weight: 800; line-height: 1.12; margin-bottom: 14px; letter-spacing: -0.02em; }
+    .hero h1 span { display: block; font-family: var(--mono); font-size: 0.42em; font-weight: 500; color: var(--teal); letter-spacing: 0.08em; margin-bottom: 8px; }
+    .hero-tagline { font-size: clamp(16px, 1.8vw, 20px); color: #dce7f3; font-weight: 500; margin-bottom: 14px; }
+    .hero-desc { font-size: 14.5px; color: var(--text-1); margin-bottom: 24px; }
+    .hero-cta { display: flex; flex-wrap: wrap; gap: 12px; }
+    .btn-primary {
+      background: var(--teal); color: #051614; font-weight: 700; border: none;
+      padding: 10px 18px; border-radius: 6px; font-size: 13.5px; text-decoration: none; cursor: pointer;
+      transition: filter 0.16s, transform 0.16s;
+    }
+    .btn-primary:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    .btn-secondary {
+      background: var(--bg-2); color: var(--text-0); border: 1px solid var(--line-strong);
+      padding: 10px 18px; border-radius: 6px; font-size: 13.5px; text-decoration: none; cursor: pointer;
+      transition: all 0.16s;
+    }
+    .btn-secondary:hover { border-color: var(--sky); color: var(--sky); }
+
+    /* Hero Right: Technical Invariant Console Card */
+    .console-card {
+      background: var(--bg-1); border: 1px solid var(--line-strong); border-radius: 10px; overflow: hidden;
+      box-shadow: 0 18px 48px rgba(0,0,0,0.45);
+    }
+    .console-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 14px; background: var(--bg-2); border-bottom: 1px solid var(--line);
+      font-family: var(--mono); font-size: 11px; color: var(--text-2);
+    }
+    .dots { display: flex; gap: 6px; }
+    .dots i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,0.16); display: block; }
+    .console-body { padding: 18px 18px 16px; font-family: var(--mono); font-size: 11.3px; line-height: 1.72; color: #c7d6e6; overflow-x: auto; white-space: nowrap; }
+    .console-body .k { color: var(--sky); }
+    .console-body .v { color: var(--teal); }
+    .console-body .n { color: var(--amber); }
+    .console-body .c { color: var(--text-2); }
+    .console-foot {
+      padding: 10px 16px; background: rgba(45,212,191,0.06); border-top: 1px solid var(--line);
+      display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--teal);
+    }
+
+    .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 38px; }
+    .kpi {
+      background: var(--bg-1); border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px;
+    }
+    .kpi-num { font-family: var(--mono); font-size: 24px; font-weight: 700; color: var(--text-0); }
+    .kpi-num em { font-style: normal; font-size: 13px; color: var(--teal); margin-left: 5px; }
+    .kpi-label { font-size: 12.5px; color: var(--text-2); margin-top: 4px; }
+
+    /* Cards & Grids */
+    .grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-bottom: 34px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+    .card {
+      background: var(--bg-1); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px;
+      transition: border-color 0.18s;
+    }
+    .card:hover { border-color: var(--line-strong); }
+    .card-code { font-family: var(--mono); font-size: 11px; color: var(--teal); margin-bottom: 8px; }
+    .card h3 { font-size: 16px; font-weight: 650; margin-bottom: 8px; }
+    .card p { font-size: 13.5px; color: var(--text-1); }
+    .card .invariant-tag {
+      margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line);
+      font-family: var(--mono); font-size: 11px; color: var(--amber);
+    }
+
+    /* Tables */
+    .table-wrap {
+      background: var(--bg-1); border: 1px solid var(--line); border-radius: var(--radius); overflow-x: auto;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 680px; }
+    th, td { padding: 11px 15px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { background: var(--bg-2); font-family: var(--mono); font-size: 11px; color: var(--text-2); letter-spacing: 0.05em; }
+    tr:last-child td { border-bottom: none; }
+    td code { font-family: var(--mono); font-size: 11.5px; color: var(--sky); background: rgba(56,189,248,0.08); padding: 1px 5px; border-radius: 3px; }
+    td.num { font-family: var(--mono); text-align: right; white-space: nowrap; }
+    td.good { color: var(--green); font-family: var(--mono); font-weight: 600; }
+    td.warn { color: var(--amber); font-family: var(--mono); }
+    td.forbid { color: var(--coral); }
+
+    /* Interactive Tabs */
+    .tab-shell {
+      background: var(--bg-1); border: 1px solid var(--line-strong); border-radius: 12px; overflow: hidden;
+    }
+    .tab-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 12px 16px; background: var(--bg-2); border-bottom: 1px solid var(--line);
+    }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+    .tab-btn {
+      background: rgba(255,255,255,0.03); border: 1px solid var(--line); color: var(--text-1);
+      padding: 6px 13px; border-radius: 6px; font-size: 12.5px; cursor: pointer; font-family: var(--sans);
+      transition: all 0.16s;
+    }
+    .tab-btn:hover { color: var(--text-0); border-color: var(--line-strong); }
+    .tab-btn.active { background: var(--teal-soft); border-color: var(--teal); color: var(--teal); font-weight: 600; }
+    .tab-pane { display: none; padding: 22px; }
+    .tab-pane.active { display: block; }
+    .tab-pane svg, .tab-pane img.arch-img { width: 100%; height: auto; display: block; border-radius: 6px; }
+    .arch-img { cursor: zoom-in; border: 1px solid var(--line); }
+
+    /* Code contract viewer */
+    pre.code-block {
+      background: #070b11; border: 1px solid var(--line); border-radius: 8px; padding: 18px;
+      overflow-x: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.65; color: #d1dfed;
+    }
+    .code-split { display: grid; grid-template-columns: 1.25fr 0.95fr; gap: 20px; align-items: start; }
+    .spec-notes { display: flex; flex-direction: column; gap: 12px; }
+    .spec-note {
+      background: var(--bg-2); border: 1px solid var(--line); border-left: 3px solid var(--sky);
+      border-radius: 6px; padding: 12px 14px; font-size: 13px; color: var(--text-1);
+    }
+    .spec-note strong { color: var(--text-0); display: block; margin-bottom: 3px; font-size: 13.5px; }
+
+    /* Refactoring Bar Chart */
+    .refactor-list { display: flex; flex-direction: column; gap: 14px; }
+    .ref-row { background: var(--bg-1); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+    .ref-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; flex-wrap: wrap; gap: 8px; }
+    .ref-name { font-family: var(--mono); font-size: 13px; color: var(--text-0); font-weight: 600; }
+    .ref-delta { font-family: var(--mono); font-size: 12px; color: var(--green); }
+    .ref-bars { display: flex; flex-direction: column; gap: 5px; }
+    .bar-track { height: 8px; background: rgba(255,255,255,0.06); border-radius: 4px; overflow: hidden; }
+    .bar-before { height: 100%; background: rgba(148, 163, 184, 0.38); border-radius: 4px; }
+    .bar-after { height: 100%; background: linear-gradient(90deg, var(--teal), var(--sky)); border-radius: 4px; }
+    .ref-desc { font-size: 12px; color: var(--text-2); margin-top: 6px; }
+
+    /* UI Capture Gallery */
+    .ui-showcase { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
+    .ui-card {
+      background: var(--bg-1); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden;
+      cursor: pointer; transition: transform 0.18s, border-color 0.18s;
+    }
+    .ui-card:hover { transform: translateY(-2px); border-color: var(--teal); }
+    .ui-card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; display: block; background: #05080d; }
+    .ui-meta { padding: 14px 16px; }
+    .ui-meta h4 { font-size: 14.5px; margin-bottom: 4px; }
+    .ui-meta p { font-size: 12.5px; color: var(--text-2); }
+
+    /* Boundary Callout */
+    .boundary-box {
+      margin-top: 26px; background: rgba(245,158,11,0.06); border: 1px solid rgba(245,158,11,0.3);
+      border-radius: var(--radius); padding: 20px 22px;
+    }
+    .boundary-box h4 { font-family: var(--mono); font-size: 13px; color: var(--amber); margin-bottom: 10px; letter-spacing: 0.04em; }
+    .boundary-box ul { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .boundary-box li { font-size: 13px; color: var(--text-1); }
+    .boundary-box li strong { color: var(--text-0); display: block; margin-bottom: 3px; }
+
+    /* Roadmap */
+    .phase-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    .phase {
+      background: var(--bg-1); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .phase.done { border-color: rgba(52,211,153,0.4); }
+    .phase.active { border-color: rgba(56,189,248,0.5); background: linear-gradient(180deg, rgba(56,189,248,0.07), var(--bg-1)); }
+    .phase-tag { font-family: var(--mono); font-size: 11px; font-weight: 700; }
+    .phase.done .phase-tag { color: var(--green); }
+    .phase.active .phase-tag { color: var(--sky); }
+    .phase.future .phase-tag { color: var(--amber); }
+    .phase h3 { font-size: 17px; }
+    .phase ul { list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--text-1); }
+    .phase li { padding-left: 14px; position: relative; }
+    .phase li::before { content: "›"; position: absolute; left: 0; color: var(--teal); font-weight: 700; }
+
+    /* Docs Index */
+    .doc-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .doc-card {
+      background: var(--bg-1); border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px;
+      text-decoration: none; color: inherit; transition: all 0.16s; display: flex; flex-direction: column; gap: 6px;
+    }
+    .doc-card:hover { border-color: var(--teal); background: var(--bg-2); transform: translateY(-1px); }
+    .doc-num { font-family: var(--mono); font-size: 11px; color: var(--teal); }
+    .doc-card h4 { font-size: 14.5px; color: var(--text-0); }
+    .doc-card p { font-size: 12.5px; color: var(--text-2); }
+
+    /* Lightbox */
+    .lightbox {
+      position: fixed; inset: 0; background: rgba(5, 8, 12, 0.92); backdrop-filter: blur(8px);
+      z-index: 300; display: none; align-items: center; justify-content: center; padding: 28px;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox-inner { max-width: 1320px; width: 100%; }
+    .lightbox img { width: 100%; max-height: 82vh; object-fit: contain; border-radius: 8px; border: 1px solid var(--line-strong); background: #080d14; }
+    .lightbox-bar { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; color: var(--text-1); font-size: 13.5px; }
+
+    footer { padding: 46px 0; color: var(--text-2); font-size: 13px; }
+    .footer-inner { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+    footer a { color: var(--teal); text-decoration: none; }
+
+    @media (max-width: 1024px) {
+      .nav-links { display: none; }
+      .hero-grid, .grid-5, .grid-3, .grid-2, .code-split, .ui-showcase, .phase-grid, .doc-grid, .kpi-strip, .boundary-box ul {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="scroll-progress"></div>
+
+  <nav class="topnav">
+    <a class="brand" href="#top">
+      <span class="brand-mark">WE</span>
+      <span class="brand-title">WORLD ENGINE</span>
+      <span class="brand-sub">v1.0 · ARCHITECTURE</span>
+    </a>
+    <ul class="nav-links">
+      <li><a href="#philosophy">设计理念</a></li>
+      <li><a href="#architecture">系统架构</a></li>
+      <li><a href="#contracts">事务与契约</a></li>
+      <li><a href="#simulation">长周期模拟</a></li>
+      <li><a href="#runtime-ui">界面实拍</a></li>
+      <li><a href="#achievements">优化成果</a></li>
+      <li><a href="#roadmap">方案规划</a></li>
+      <li><a href="#docs">公开文档</a></li>
+    </ul>
+    <div class="nav-actions">
+      <a class="btn-ghost" href="https://github.com/IdlePoetry-zero/world-engine-showcase" target="_blank" rel="noopener">GITHUB</a>
+      <button class="btn-ghost" id="btn-fullscreen" type="button">FULLSCREEN</button>
+    </div>
+  </nav>
+
+  <!-- HERO -->
+  <header class="hero" id="top">
+    <div class="container">
+      <div class="hero-grid">
+        <div>
+          <div class="hero-badges">
+            <span class="badge teal">HYBRID DETERMINISTIC + BOUNDED LLM</span>
+            <span class="badge sky">EVENT-SOURCED · SQLITE WAL / PG</span>
+            <span class="badge amber">SANITIZED PUBLIC ARCHITECTURE</span>
+          </div>
+          <h1><span>MANIFOLD WORLD ENGINE · 万象世界引擎</span>为长周期活世界而构建的事务级叙事引擎</h1>
+          <p class="hero-tagline">模型只出提案，规则与账本落锤；事实、认知、记忆与时间线彻底分离。</p>
+          <p class="hero-desc">
+            一套面向个人本地优先（Local-First）部署、同时预留多人与插件隔离契约的模块化单体引擎。以 Python / FastAPI / SQLAlchemy / Alembic + React / TypeScript 构建，在不修改内核的前提下通过声明式世界包承载现代都市、低魔封建、长生修仙及参考世界包，支持数百日真实云端 LLM 自治演化与数百年确定性创世重放。
+          </p>
+          <div class="hero-cta">
+            <a class="btn-primary" href="#architecture">检视系统架构与边界</a>
+            <a class="btn-secondary" href="#achievements">查看重构与压测实测数据</a>
+          </div>
+        </div>
+
+        <div class="console-card">
+          <div class="console-bar">
+            <div class="dots"><i></i><i></i><i></i></div>
+            <span>ENGINE_INVARIANTS.spec</span>
+          </div>
+          <div class="console-body">
+            <div><span class="c"># 核心系统不变量（Hard Invariants）</span></div>
+            <div><span class="k">authority_model</span>   = <span class="v">"Deterministic Rules + Typed Event Log"</span></div>
+            <div><span class="k">llm_write_access</span>  = <span class="n">False</span>  <span class="c"># 严禁任意 JSON Patch / 代码执行</span></div>
+            <div><span class="k">epistemic_layers</span>  = [<span class="v">"Fact"</span>, <span class="v">"Observation"</span>, <span class="v">"Belief"</span>, <span class="v">"Utterance"</span>]</div>
+            <div><span class="k">query_side_effect</span> = <span class="n">0</span>      <span class="c"># GM 问答与假设零时钟推进</span></div>
+            <div><span class="k">replay_determinism</span>= <span class="v">"100% Pure Reducer (0 LLM / 0 RNG)"</span></div>
+            <div><span class="k">tx_network_lock</span>   = <span class="n">False</span>  <span class="c"># 事务永不跨越模型网络 I/O</span></div>
+            <div><span class="k">concurrency_guard</span> = <span class="v">"fencing_token + expected_state_version"</span></div>
+            <div><span class="k">ledger_precision</span>  = <span class="v">"int64_minor_unit + Decimal + FIFO lots"</span></div>
+          </div>
+          <div class="console-foot">
+            <span>REGRESSION: 3,634 BE + 99 FE PASS</span>
+            <span>REPLAY: 28/28 HASH MATCH</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="kpi-strip">
+        <div class="kpi">
+          <div class="kpi-num">423<em>modules</em></div>
+          <div class="kpi-label">后端 Python 严格分层模块（含 391 个测试文件）</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-num">-43.9%<em>latency</em></div>
+          <div class="kpi-label">有界并发 NPC 预取受控 7 日模拟耗时降幅</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-num">23,070<em>events</em></div>
+          <div class="kpi-label">真实云端 LLM 360 世界日自治演进（~$0.756，哈希一致）</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-num">0 / 100<em>leaks</em></div>
+          <div class="kpi-label">隐藏秘密对照查询零越权泄漏（意图 F1 = 0.952）</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 01 PHILOSOPHY -->
+  <section id="philosophy">
+    <div class="container">
+      <div class="sec-kicker">01 · DESIGN PHILOSOPHY</div>
+      <h2 class="sec-title">为什么不能把开放世界交给纯提示词与世界书？</h2>
+      <p class="sec-lead">
+        纯 LLM 对话前端和静态 Lorebook 在长周期 RPG 模拟中存在结构性失效：数值账本漂移、角色跨视角“读心”、查询与行动混淆、回放不可复现。万象世界引擎通过五条架构铁律把“可控的模拟内核”与“开放的自然语言智能”解耦。
+      </p>
+
+      <div class="grid-5">
+        <div class="card">
+          <div class="card-code">PRINCIPLE 01</div>
+          <h3>提案与裁定分离</h3>
+          <p>LLM 仅负责意图分段、开放决策提案与最终润色；余额、库存、可达性、伤势与生死全部由确定性规则引擎校验。</p>
+          <div class="invariant-tag">LLM ≠ Database Writer</div>
+        </div>
+        <div class="card">
+          <div class="card-code">PRINCIPLE 02</div>
+          <h3>五层认知隔离</h3>
+          <p>客观 <code>Fact</code>、角色 <code>Observation</code>、主观 <code>Belief</code>、口头 <code>Utterance</code> 与 <code>Memory</code> 独立建模；撒谎不篡改事实，权限先于检索。</p>
+          <div class="invariant-tag">Scope Before Retrieval</div>
+        </div>
+        <div class="card">
+          <div class="card-code">PRINCIPLE 03</div>
+          <h3>确定性事件溯源</h3>
+          <p>所有变化以追加写类型化事件落盘，配合每 200 事件自动检查点与时间线分叉；重放只跑纯 Reducer，零模型与随机依赖。</p>
+          <div class="invariant-tag">Genesis Hash Verified</div>
+        </div>
+        <div class="card">
+          <div class="card-code">PRINCIPLE 04</div>
+          <h3>无锁网络与租约</h3>
+          <p>SQLite 写事务绝不跨越 LLM 请求。工作器读快照 → 锁外推理 → 短事务校验 <code>fencing_token</code> 与状态版本后原子提交。</p>
+          <div class="invariant-tag">Zero Double-Commit</div>
+        </div>
+        <div class="card">
+          <div class="card-code">PRINCIPLE 05</div>
+          <h3>内核题材中立</h3>
+          <p>历法、生理需求、资源配方、政治章程与能力体系由版本化世界包声明；零内核代码修改即可运行截然不同的题材世界。</p>
+          <div class="invariant-tag">Data-Driven World Packs</div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>参考开源项目（调研 12 项节选）</th>
+              <th>借鉴的架构思路</th>
+              <th>本引擎刻意划清的边界（完全独立实现）</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>SillyTavern</code> / <code>RisuAI</code></td>
+              <td>角色卡 V1/V2/PNG 兼容导入、独立世界书条目审阅、多供应商解耦</td>
+              <td>绝不将提示词世界书或单聊天会话当作权威世界数据库</td>
+            </tr>
+            <tr>
+              <td><code>Generative Agents</code></td>
+              <td>观察 → 计划 → 反思认知闭环；按目标达成与证据冲突触发私有反思</td>
+              <td>检索前强制权限与分支过滤；承诺、债务、伤势走结构化账本</td>
+            </tr>
+            <tr>
+              <td><code>AI Town</code> / <code>Concordia</code></td>
+              <td>有界步进 <code>runStep</code>、模型推理与状态提交分离、GM 环境裁定</td>
+              <td>以 SQLite WAL 单写事务 + 乐观版本 + <code>fencing_token</code> 严格收敛</td>
+            </tr>
+            <tr>
+              <td><code>Evennia</code> / <code>Cataclysm-DDA</code></td>
+              <td><code>view/search/traverse</code> 细粒度锁、持久周期调度、可恢复长行动自理契约</td>
+              <td>叠加 LLM 社会认知、版本化作业断点与跨百年分层聚合模拟</td>
+            </tr>
+            <tr>
+              <td><code>ERPNext</code> / <code>Freeciv</code> / <code>SimPy</code></td>
+              <td>在途库存保管账、基准价与动态报价分离、表决资格冻结、同刻确定性排序</td>
+              <td>所有规则、状态机与协议均独立编写，零 GPL/AGPL 代码引入</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 02 ARCHITECTURE -->
+  <section id="architecture">
+    <div class="container">
+      <div class="sec-kicker">02 · SYSTEM ARCHITECTURE</div>
+      <h2 class="sec-title">模块化单体架构、请求链路与职责边界</h2>
+      <p class="sec-lead">
+        本地首版采用单一 Uvicorn 进程承载 Web 静态资源、FastAPI 接口、应用内模拟工作器与可选媒体工作器，降低个人安装与运维门槛；同时通过清晰接口、租户/分支作用域和双库存储契约，为未来拆分独立服务与多人房间做好准备。
+      </p>
+
+      <div class="tab-shell">
+        <div class="tab-bar">
+          <div class="tabs" data-tabgroup="arch">
+            <button class="tab-btn active" data-target="arch-overview" type="button">01 架构总览图（官方 SVG）</button>
+            <button class="tab-btn" data-target="arch-seq" type="button">02 行动时序与无锁事务边界</button>
+            <button class="tab-btn" data-target="arch-data" type="button">03 事件溯源与认知投影流</button>
+          </div>
+          <span style="font-family:var(--mono); font-size:11px; color:var(--text-2);">点击架构图可全屏缩放</span>
+        </div>
+
+        <div class="tab-pane active" id="arch-overview">
+          <img class="arch-img" src="assets/architecture-overview.svg" alt="万象世界引擎架构总览" data-lb-title="万象世界引擎架构总览（docs/diagrams/architecture-overview.svg）" />
+        </div>
+
+        <div class="tab-pane" id="arch-seq">
+          <svg viewBox="0 0 1120 380" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="m-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#2dd4bf"/></marker>
+              <marker id="m-sky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#38bdf8"/></marker>
+              <marker id="m-amb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#f59e0b"/></marker>
+            </defs>
+            <rect x="0" y="0" width="1120" height="380" rx="8" fill="#090f17"/>
+            <!-- Swimlanes -->
+            <rect x="20" y="18" width="170" height="40" rx="6" fill="#121e2c" stroke="rgba(45,212,191,0.45)"/>
+            <text x="105" y="43" text-anchor="middle" fill="#e8f3fc" font-size="13" font-weight="600">Client + API</text>
+            <line x1="105" y1="58" x2="105" y2="360" stroke="rgba(255,255,255,0.12)" stroke-dasharray="4 4"/>
+
+            <rect x="245" y="18" width="180" height="40" rx="6" fill="#121e2c" stroke="rgba(56,189,248,0.45)"/>
+            <text x="335" y="43" text-anchor="middle" fill="#e8f3fc" font-size="13" font-weight="600">GM / 意图编排</text>
+            <line x1="335" y1="58" x2="335" y2="360" stroke="rgba(255,255,255,0.12)" stroke-dasharray="4 4"/>
+
+            <rect x="480" y="18" width="180" height="40" rx="6" fill="#121e2c" stroke="rgba(245,158,11,0.45)"/>
+            <text x="570" y="43" text-anchor="middle" fill="#e8f3fc" font-size="13" font-weight="600">模拟 Worker</text>
+            <line x1="570" y1="58" x2="570" y2="360" stroke="rgba(255,255,255,0.12)" stroke-dasharray="4 4"/>
+
+            <rect x="715" y="18" width="175" height="40" rx="6" fill="#121e2c" stroke="rgba(255,255,255,0.2)"/>
+            <text x="802" y="43" text-anchor="middle" fill="#e8f3fc" font-size="13" font-weight="600">ModelGateway</text>
+            <line x1="802" y1="58" x2="802" y2="360" stroke="rgba(255,255,255,0.12)" stroke-dasharray="4 4"/>
+
+            <rect x="940" y="18" width="160" height="40" rx="6" fill="#142322" stroke="rgba(45,212,191,0.55)"/>
+            <text x="1020" y="43" text-anchor="middle" fill="#2dd4bf" font-size="13" font-weight="600">SQLite WAL DB</text>
+            <line x1="1020" y1="58" x2="1020" y2="360" stroke="rgba(45,212,191,0.2)" stroke-dasharray="4 4"/>
+
+            <!-- Path 1: Read-only Query -->
+            <rect x="24" y="74" width="1072" height="66" rx="6" fill="rgba(56,189,248,0.06)" stroke="rgba(56,189,248,0.25)"/>
+            <text x="36" y="94" fill="#38bdf8" font-family="monospace" font-size="11" font-weight="700">PATH A · GM 询问 / 回顾 / 假设讨论（world_effect = false · 零状态修改）</text>
+            <path d="M 105 118 L 328 118" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#m-sky)"/>
+            <text x="216" y="112" text-anchor="middle" fill="#b7d7ec" font-size="11">输入 + Idempotency-Key</text>
+            <path d="M 335 118 L 1012 118" stroke="#38bdf8" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#m-sky)"/>
+            <text x="675" y="112" text-anchor="middle" fill="#b7d7ec" font-size="11">读取角色可见知识投影（可选调 ModelGateway 解释，绝不写 Event 表）</text>
+
+            <!-- Path 2: Long Action / Durable Job -->
+            <rect x="24" y="154" width="1072" height="202" rx="6" fill="rgba(45,212,191,0.05)" stroke="rgba(45,212,191,0.28)"/>
+            <text x="36" y="174" fill="#2dd4bf" font-family="monospace" font-size="11" font-weight="700">PATH B · 长行动 / 多日推进 / 自主演化（持久化作业 + 锁外推理 + 短事务原子落盘）</text>
+
+            <path d="M 105 198 L 328 198" stroke="#2dd4bf" stroke-width="1.8" marker-end="url(#m-teal)"/>
+            <path d="M 335 198 L 1012 198" stroke="#2dd4bf" stroke-width="1.8" marker-end="url(#m-teal)"/>
+            <text x="675" y="192" text-anchor="middle" fill="#cfe9e6" font-size="11">1. 写入持久作业（返回 202 + job_id），前端每 1.5s 轮询已提交进度</text>
+
+            <path d="M 570 232 L 1012 232" stroke="#f59e0b" stroke-width="1.6" marker-end="url(#m-amb)"/>
+            <text x="790" y="226" text-anchor="middle" fill="#f6d28b" font-size="11">2. 获取分支租约（fencing_token）并读取固定快照版本（立即释放 DB 写锁）</text>
+
+            <path d="M 570 268 L 795 268" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#m-sky)"/>
+            <rect x="615" y="246" width="142" height="19" rx="3" fill="#132234"/>
+            <text x="686" y="259" text-anchor="middle" fill="#38bdf8" font-size="10.5" font-weight="600">3. 锁外并发预取/推理</text>
+            <text x="908" y="272" text-anchor="middle" fill="#9fb6c8" font-size="11">预算预留 + Schema 校验</text>
+
+            <path d="M 570 308 L 1012 308" stroke="#2dd4bf" stroke-width="2" marker-end="url(#m-teal)"/>
+            <text x="790" y="301" text-anchor="middle" fill="#aef5ec" font-size="11.5" font-weight="600">4. 规则裁定 → 短事务复核 fencing_token + state_version → 原子提交 Event + Ledger + Outbox</text>
+
+            <text x="560" y="340" text-anchor="middle" fill="#89a1b6" font-size="11">若版本已过期或租约失效，直接丢弃旧提案并重算；网络重试依赖幂等键，保证同一业务变更至多生效一次</text>
+          </svg>
+        </div>
+
+        <div class="tab-pane" id="arch-data">
+          <svg viewBox="0 0 1120 310" xmlns="http://www.w3.org/2000/svg">
+            <rect x="0" y="0" width="1120" height="310" rx="8" fill="#090f17"/>
+            <rect x="24" y="42" width="150" height="82" rx="8" fill="#131f2e" stroke="rgba(56,189,248,0.45)"/>
+            <text x="99" y="74" text-anchor="middle" fill="#38bdf8" font-family="monospace" font-size="11" font-weight="700">WORLD PACK</text>
+            <text x="99" y="96" text-anchor="middle" fill="#eef4fa" font-size="12.5">版本化设定包 ZIP</text>
+            <text x="99" y="114" text-anchor="middle" fill="#869bb0" font-size="10.5">SHA-256 · 静态校验</text>
+
+            <path d="M 174 83 L 210 83" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#m-sky)"/>
+
+            <rect x="214" y="42" width="175" height="82" rx="8" fill="#122324" stroke="rgba(45,212,191,0.55)"/>
+            <text x="301" y="72" text-anchor="middle" fill="#2dd4bf" font-family="monospace" font-size="11" font-weight="700">APPEND-ONLY LOG</text>
+            <text x="301" y="95" text-anchor="middle" fill="#eef4fa" font-size="12.5">权威类型化事件日志</text>
+            <text x="301" y="113" text-anchor="middle" fill="#88aaa7" font-size="10.5">seq 全序 · causation_ids</text>
+
+            <path d="M 389 65 L 444 46" stroke="#2dd4bf" stroke-width="1.6" marker-end="url(#m-teal)"/>
+            <path d="M 389 83 L 444 106" stroke="#2dd4bf" stroke-width="1.6" marker-end="url(#m-teal)"/>
+            <path d="M 389 102 L 444 180" stroke="#f59e0b" stroke-width="1.6" marker-end="url(#m-amb)"/>
+
+            <rect x="448" y="18" width="210" height="58" rx="7" fill="#131e2b" stroke="rgba(255,255,255,0.16)"/>
+            <text x="464" y="42" fill="#eef4fa" font-size="12.5" font-weight="600">当前状态投影（State + Ledger）</text>
+            <text x="464" y="61" fill="#8da1b5" font-size="11">实体、复式资源账、FIFO 库存批次</text>
+
+            <rect x="448" y="88" width="210" height="58" rx="7" fill="#131e2b" stroke="rgba(255,255,255,0.16)"/>
+            <text x="464" y="112" fill="#eef4fa" font-size="12.5" font-weight="600">检查点快照 &amp; 时间线分支</text>
+            <text x="464" y="131" fill="#8da1b5" font-size="11">每 200 事件快照 · 父前缀 + 子后缀</text>
+
+            <rect x="448" y="158" width="210" height="58" rx="7" fill="#1b1a14" stroke="rgba(245,158,11,0.4)"/>
+            <text x="464" y="182" fill="#f59e0b" font-size="12.5" font-weight="600">Transactional Outbox</text>
+            <text x="464" y="201" fill="#b8a57d" font-size="11">语音/图片媒体扩展 · 至少一次去重</text>
+
+            <path d="M 658 47 L 716 47" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#m-sky)"/>
+            <rect x="720" y="18" width="184" height="128" rx="8" fill="#121e2c" stroke="rgba(56,189,248,0.45)"/>
+            <text x="734" y="42" fill="#38bdf8" font-family="monospace" font-size="11" font-weight="700">EPISTEMIC FILTER</text>
+            <text x="734" y="65" fill="#eef4fa" font-size="12.5" font-weight="600">按角色授权知识投影</text>
+            <text x="734" y="86" fill="#92a6ba" font-size="11">• world + branch 隔离</text>
+            <text x="734" y="104" fill="#92a6ba" font-size="11">• 先过滤权限再召回</text>
+            <text x="734" y="122" fill="#92a6ba" font-size="11">• 严禁全知数据进上下文</text>
+
+            <path d="M 904 82 L 938 82" stroke="#2dd4bf" stroke-width="1.8" marker-end="url(#m-teal)"/>
+            <rect x="942" y="18" width="156" height="128" rx="8" fill="#142322" stroke="rgba(45,212,191,0.5)"/>
+            <text x="956" y="42" fill="#2dd4bf" font-family="monospace" font-size="11" font-weight="700">BOUNDED PROMPT</text>
+            <text x="956" y="65" fill="#eef4fa" font-size="12.5" font-weight="600">受限模型上下文</text>
+            <text x="956" y="86" fill="#92a6ba" font-size="11">• 硬规则优先保底</text>
+            <text x="956" y="104" fill="#92a6ba" font-size="11">• 角色卡标为不可信</text>
+            <text x="956" y="122" fill="#92a6ba" font-size="11">• 仅产出类型化提案</text>
+
+            <rect x="24" y="238" width="1074" height="50" rx="6" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.1)"/>
+            <text x="561" y="268" text-anchor="middle" fill="#a8bacd" font-size="12">分支硬约束：子分支继承父分支至 fork_seq 的只读历史前缀；父分支后续新增事件、记忆与向量索引严禁泄漏进子分支</text>
+          </svg>
+        </div>
+      </div>
+
+      <h3 style="margin: 34px 0 14px; font-size: 17px;">核心领域模块契约与硬性禁令（节选自 docs/02-architecture.md）</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>模块</th>
+              <th>核心数据与职责</th>
+              <th>对外契约接口</th>
+              <th>硬性禁止事项（Anti-Patterns）</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><code>Conversation</code></td><td>GM 会话、意图分段、查询/行动分流、澄清</td><td><code>classify</code> / <code>answer</code> / <code>submit_intent</code></td><td class="forbid">禁止查询或假设讨论自动创建写入行动</td></tr>
+            <tr><td><code>Knowledge</code></td><td>Fact / Observation / Belief / Utterance / Memory</td><td><code>observe</code> / <code>retrieve</code> / <code>project</code></td><td class="forbid">禁止将全知真相送入角色上下文或检索前不过滤</td></tr>
+            <tr><td><code>Rules</code></td><td>ActionSpec、前置条件、成本、临时裁定先例</td><td><code>propose</code> / <code>validate</code> / <code>resolve</code></td><td class="forbid">禁止执行模型生成的任意代码或绕过硬约束</td></tr>
+            <tr><td><code>WorldState</code></td><td>当前实体、有向关系、复式资源账、事件与快照</td><td><code>commit</code> / <code>snapshot</code> / <code>replay</code></td><td class="forbid">禁止接受未经验证的任意 JSON Patch</td></tr>
+            <tr><td><code>Agents</code></td><td>NPC 目标树、可行动作排序、计划失效与反思</td><td><code>plan</code> / <code>react</code> / <code>reconsider</code></td><td class="forbid">禁止私自提交最终状态或改写已发生经历</td></tr>
+            <tr><td><code>Simulation</code></td><td>64 位世界秒时钟、事件调度队列、长行动与中断</td><td><code>advance</code> / <code>schedule</code> / <code>pause</code></td><td class="forbid">禁止直接写一段总结叙述冒充历史模拟</td></tr>
+            <tr><td><code>Narrative</code></td><td>基于已提交语义结果生成文本与同事实改写</td><td><code>narrate</code> / <code>rewrite</code></td><td class="forbid">禁止叙述倒灌事实或创造未登记可交互实体</td></tr>
+            <tr><td><code>ModelGateway</code></td><td>多供应商适配、能力探测、职责路由、严格预算</td><td><code>generate</code> / <code>embed</code> / <code>probe</code></td><td class="forbid">禁止访问完整数据库、返回密钥或云端回退本地私密任务</td></tr>
+            <tr><td><code>Extensions</code></td><td>插件清单、权限声明、事件订阅、媒体 Outbox</td><td><code>dispatch_event</code> / <code>submit_asset</code></td><td class="forbid">禁止绕过命令总线直接读写世界数据库</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 03 CONTRACTS & MODEL OPS -->
+  <section id="contracts">
+    <div class="container">
+      <div class="sec-kicker">03 · PROTOCOLS, LEDGER &amp; MODEL GATEWAY</div>
+      <h2 class="sec-title">数据契约、多人并发协议与二维模型调度</h2>
+      <p class="sec-lead">
+        跨模块协作全部建立在显式类型契约之上：所有大整数时间与序号在 JSON 中采用十进制字符串防止 JS 精度丢失；金额采用最小货币整数单位、资源采用固定精度 Decimal；模型接入引入独立的「速度 × 深度」二维调度与严格预算账本。
+      </p>
+
+      <div class="tab-shell">
+        <div class="tab-bar">
+          <div class="tabs" data-tabgroup="spec">
+            <button class="tab-btn active" data-target="spec-gm" type="button">GM 输入协议</button>
+            <button class="tab-btn" data-target="spec-event" type="button">类型化事件信封</button>
+            <button class="tab-btn" data-target="spec-proposal" type="button">行动提案与账本</button>
+            <button class="tab-btn" data-target="spec-multi" type="button">多人时间屏障契约</button>
+          </div>
+          <span style="font-family:var(--mono); font-size:11px; color:var(--text-2);">/api/v1 · 30+ 路由已对齐契约测试</span>
+        </div>
+
+        <div class="tab-pane active" id="spec-gm">
+          <div class="code-split">
+<pre class="code-block">{
+  "schema_version": "1.0",
+  "request_id": "uuid",
+  "world_id": "uuid",
+  "branch_id": "uuid",
+  "session_id": "uuid",
+  "actor_id": "uuid",
+  "expected_state_version": "1042",
+  "mode": "auto",  // auto | ask_gm | roleplay | action | author
+  "text": "如果这条路安全，我就去北城；大概需要多久？",
+  "profile": { "speed": "balanced", "depth": "deep" }
+}</pre>
+            <div class="spec-notes">
+              <div class="spec-note"><strong>分段隔离（Segmented Intent）</strong>一句话同时包含提问与条件行动时，拆分为有序 segments；只读段 <code>world_effect=false</code> 严禁进入提交器。</div>
+              <div class="spec-note"><strong>服务端重验授权</strong>绝不信任前端传入身份；<code>author_edit</code> 必须校验作者权限并走预览 → 确认流，不产生角色内神迹。</div>
+              <div class="spec-note"><strong>交易与邀约草稿预检</strong>支持 <code>draft: prepare / update / confirm / cancel</code>，提交前重核版本与同地位置，断线保留原草稿。</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-pane" id="spec-event">
+          <div class="code-split">
+<pre class="code-block">{
+  "schema_version": "1.0",
+  "event_id": "uuid",
+  "world_id": "uuid",
+  "branch_id": "uuid",
+  "sequence": "1043",
+  "tick": "381240",
+  "type": "core.resource_transferred.v1",
+  "command_id": "uuid",
+  "causation_ids": ["uuid"],
+  "correlation_id": "uuid",
+  "ruleset_version": "1.0.0",
+  "payload": {
+    "from": "uuid", "to": "uuid",
+    "resource": "core.silver", "quantity": "2"
+  },
+  "visibility": { "policy": "participants_and_observers", "subject_ids": ["uuid"] },
+  "random_draw_refs": [],
+  "state_version_after": "1043"
+}</pre>
+            <div class="spec-notes">
+              <div class="spec-note"><strong>确定性全序</strong>同 tick 事件按 <code>(due_tick, phase, priority, stable_event_id)</code> 严格排序；因果引用不可指向未来或兄弟分支。</div>
+              <div class="spec-note"><strong>派生随机流</strong>独立系统使用派生 RNG 流并保存抽样引用，新增一次装饰性随机不会改变世界其他因果线。</div>
+              <div class="spec-note"><strong>零二进制浮点</strong>所有货币和资源数量禁止二进制浮点计算，从根源消除长周期舍入漂移。</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-pane" id="spec-proposal">
+          <div class="code-split">
+<pre class="code-block">{
+  "proposal_id": "uuid",
+  "command_id": "uuid",
+  "basis_version": "1042",
+  "actor_id": "uuid",
+  "action_type": "core.transfer",
+  "args": {
+    "recipient_id": "uuid",
+    "resource_id": "core.silver",
+    "quantity": "2"
+  },
+  "constraints": { "max_spend": "2", "allow_partial": false },
+  "evidence_refs": ["event:uuid"]
+}</pre>
+            <div class="spec-notes">
+              <div class="spec-note"><strong>复式账本 + FIFO 批次</strong><code>LedgerEntry</code> 强制借贷平衡，<code>InventoryLot</code> 单批物资不可同时归属两个所有者，在途物流独立占用保管账。</div>
+              <div class="spec-note"><strong>受限临时裁定四步法</strong>寻找规则类比 → 限制数值范围 → 校验前置与守恒 → 记录 <code>precedent_signature</code> 供同条件复用。</div>
+              <div class="spec-note"><strong>统一错误语义</strong><code>RULE_REJECTED</code> 属于合法业务结果而非 500 异常，附带 <code>correlation_id</code> 与 <code>committed_through_tick</code>。</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-pane" id="spec-multi">
+          <div class="code-split">
+<pre class="code-block">// 多人协调契约（已实现可执行契约与乱序竞争测试）
+RoomScope        = (tenant_id, world_id, branch_id)
+ActorControlLease = { actor_id, member_id, lease_token, expires_at }
+
+// 同一时间屏障收集并发提案
+BarrierBatch = RoomCoordinator.close_barrier(
+  snapshot = RoomSnapshot(branch_version, world_tick),
+  proposals = [Proposal_A, Proposal_B],
+  timeout_policy = "wait | abstain | skip"
+)
+
+// CanonicalRoomRules 顺序无关裁定：
+// 交换 Proposal_A / Proposal_B 网络到达顺序 → 市场末件商品归属完全一致</pre>
+            <div class="spec-notes">
+              <div class="spec-note"><strong>顺序无关公平裁定</strong>两名隔离玩家在同一分支版本竞争最后一件商品，交换网络到达顺序后正式规则给出完全一致的结果。</div>
+              <div class="spec-note"><strong>控制权租约防护</strong>撤销或过期的 <code>ActorControlLease</code> 立即被拒；接续租约使用单调递增令牌。</div>
+              <div class="spec-note"><strong>双数据库契约</strong>仓储、幂等与授权契约同步在 SQLite 与 PostgreSQL（双时区）通过验证，防止隐式方言假设。</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top: 24px;">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>深度档位参数（独立于速度档）</th><th>标准</th><th>深入</th><th>充分</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>关键人物复杂决策候选数</td><td class="num">2</td><td class="num">4</td><td class="num">6</td></tr>
+              <tr><td>单次相关记忆召回上限</td><td class="num">12</td><td class="num">24</td><td class="num">40</td></tr>
+              <tr><td>候选因果关系扩展层数</td><td class="num">1</td><td class="num">2</td><td class="num">3</td></tr>
+              <tr><td>重要语义与计划复核次数</td><td class="num">1</td><td class="num">1</td><td class="num">2</td></tr>
+              <tr><td>平稳宏观聚合最大步长</td><td class="num">30 日</td><td class="num">14 日</td><td class="num">7 日</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="card">
+          <div class="card-code">MODEL OPERATIONS · 路由与严格费用账本</div>
+          <h3>多供应商能力注册 + 零静默误差计量</h3>
+          <p style="margin-bottom: 10px;">
+            已落地 DeepSeek、Ollama、通用 Chat Completions 与 Anthropic 原生协议四类适配器。每次职责调用（意图解释 / GM 回答 / NPC 决策 / 计划复审 / 叙述 / 记忆摘要）可独立配置首选与备用模型链，仅本地策略发送前强制滤除云端目标。
+          </p>
+          <p>
+            <strong>严格预算保护</strong>：每次发包前按峰时上界在物化汇总表中预留额度（写锁 <strong>P95 10.6 µs</strong>）；断线未收到用量时保留在途占用并支持核销，绝不把未知账单记为 0 元。
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 04 LAYERED SIMULATION -->
+  <section id="simulation">
+    <div class="container">
+      <div class="sec-kicker">04 · MULTI-SCALE LONG-HORIZON SIMULATION</div>
+      <h2 class="sec-title">从秒级对话到 600 年历史：分层时间调度与快进算法</h2>
+      <p class="sec-lead">
+        世界内部以有符号 64 位整数 <code>tick</code>（世界秒）驱动，不依赖宿主日期时区。长周期快进绝不用“生成一篇百年摘要”敷衍，而是按事件边界分段求解、误差自适应细分，并在任意玩家授权中断点精准停下。
+      </p>
+
+      <div class="table-wrap" style="margin-bottom: 24px;">
+        <table>
+          <thead>
+            <tr><th>模拟层次</th><th>保留的核心状态</th><th>推进尺度</th><th>精度提升触发条件</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>场景层</strong></td><td>感知、站位、对话、冲突、现场物品交接</td><td>秒 → 分钟（动作边界）</td><td>玩家在场或激烈互动</td></tr>
+            <tr><td><strong>人物层</strong></td><td>日程、目标计划、健康伤势、关系与私有知识</td><td>计划到期 / 事件唤醒</td><td>目标冲突、重大经历、到期约定</td></tr>
+            <tr><td><strong>地区层</strong></td><td>生产、库存、物流车队、人口群体、治安</td><td>小时 → 季节（自适应分段）</td><td>灾害、战争、供应链或断粮阈值</td></tr>
+            <tr><td><strong>国家组织层</strong></td><td>章程制度、财政信贷、派系、外交、继承表决</td><td>策略复审周期与阈值</td><td>领袖寿终、政变、债务逾期、停业复核</td></tr>
+            <tr><td><strong>历史层</strong></td><td>世代谱系、组织兴衰、跨代因果索引与归档</td><td>多个已验证周期的聚合</td><td>关键人物事件或世界级影响</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="grid-3">
+        <div class="card">
+          <div class="card-code">LONG ACTIONS · 例行授权</div>
+          <h3>一次交代数周至数年计划</h3>
+          <p>支持「照常上班攒钱买指定商品」「多段跨国旅行自动自理」「设安全值阈值闭关十年」。平安时段在后台自动按排班/路段结算，遇到封路、发薪失败、可选机会或危险阈值时在精确世界时刻暂停并保留剩余计划。</p>
+        </div>
+        <div class="card">
+          <div class="card-code">BOUNDED PREFETCH · 并发加速</div>
+          <h3>独立角色并发预取 + 顺序复核</h3>
+          <p>在 7 日推进窗口内，对分处不同地点且无共享参与者的独立 NPC 并发只读预取决策（默认并发 3）；进入单写者提交前重新计算上下文摘要，若中途被其他事件改变状态则自动丢弃并串行重算。</p>
+        </div>
+        <div class="card">
+          <div class="card-code">INSTITUTIONAL LIFE · 机构自治</div>
+          <h3>组织策略、信贷与空缺表决</h3>
+          <p>国家与组织依据章程、现有成员与账本余额独立复审储备、招聘、培训与机构借贷；领袖死亡触发法定席位清理与空缺补选表决，避免数百年模拟中出现组织僵尸化或职位脱节。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 05 REAL RUNTIME UI -->
+  <section id="runtime-ui">
+    <div class="container">
+      <div class="sec-kicker">05 · PRODUCTION BUILD SCREENSHOTS</div>
+      <h2 class="sec-title">本地工作台实机界面（脱敏构建实拍）</h2>
+      <p class="sec-lead">
+        所有架构能力均已接入 React + TypeScript + Vite 本地工作台，支持清透（浅色）与星夜（暗色）双主题及 390px 移动端适配。以下为脱敏副本的真实运行界面（点击可放大检视细节）。
+      </p>
+
+      <div class="ui-showcase">
+        <div class="ui-card" data-full="assets/ui-history-dark.png" data-title="事件账本与时间线分支（Event Ledger & Timeline Fork）">
+          <img src="assets/ui-history-dark.png" alt="事件账本与时间线分支" />
+          <div class="ui-meta">
+            <h4>事件账本与时间线分支（Event Ledger &amp; Fork）</h4>
+            <p>直观展示已落盘类型化事件（<code>core.time.advanced.v1</code> 等）、载荷检视、来源分层筛选与任意检查点分叉。</p>
+          </div>
+        </div>
+        <div class="ui-card" data-full="assets/ui-play-dark.png" data-title="星夜主题游玩工作台：GM 询问与角色对话分离">
+          <img src="assets/ui-play-dark.png" alt="星夜主题游玩工作台" />
+          <div class="ui-meta">
+            <h4>游玩工作台：五模式输入与二维档位</h4>
+            <p>区分「自动 / 问 GM / 角色说话 / 行动 / 作者指令」，右下显示 <code>balanced · deep</code> 执行档位与本地引擎状态。</p>
+          </div>
+        </div>
+        <div class="ui-card" data-full="assets/ui-library-light.png" data-title="世界库：多题材背景与声明式世界包导入">
+          <img src="assets/ui-library-light.png" alt="多题材世界库" />
+          <div class="ui-meta">
+            <h4>世界库：多题材同内核与世界包 ZIP 导入</h4>
+            <p>低魔封建、现代都市、长生修仙与幻想乡典藏版 2.2.0 共用同一引擎内核，支持导入前静态兼容性校验。</p>
+          </div>
+        </div>
+        <div class="ui-card" data-full="assets/ui-constraints.png" data-title="运行时世界铁律：分支级硬性护栏">
+          <img src="assets/ui-constraints.png" alt="运行时世界铁律" />
+          <div class="ui-meta">
+            <h4>运行时世界铁律（Branch-Scoped Guardrails）</h4>
+            <p>支持在游玩中动态增删全局或单人硬性护栏（禁止死亡/恋爱/离开）与自然语言约束，修订不倒改历史账本。</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 06 ACHIEVEMENTS & BENCHMARKS -->
+  <section id="achievements">
+    <div class="container">
+      <div class="sec-kicker">06 · OPTIMIZATION &amp; VERIFIED BENCHMARKS</div>
+      <h2 class="sec-title">核心优化迭代成果与实测数据</h2>
+      <p class="sec-lead">
+        以下数据全部提炼自已脱敏的真实回归、隔离对照与云端长跑验证记录（已剥离单局对话分析文本），保留客观实测口径与局限边界。详细报告见 <a href="https://github.com/IdlePoetry-zero/world-engine-showcase/blob/main/docs/09-engineering-achievements.md" target="_blank" rel="noopener" style="color:var(--teal);">docs/09-engineering-achievements.md</a>。
+      </p>
+
+      <div class="grid-2" style="margin-bottom: 26px;">
+        <div>
+          <h3 style="font-size: 16px; margin-bottom: 14px;">核心巨石模块解耦重构（保持 28/28 创世重放哈希不变）</h3>
+          <div class="refactor-list">
+            <div class="ref-row">
+              <div class="ref-head"><span class="ref-name">rules/engine.py</span><span class="ref-delta">7,099 → 320 行 (-95.5%)</span></div>
+              <div class="ref-bars">
+                <div class="bar-track"><div class="bar-before" style="width:100%"></div></div>
+                <div class="bar-track"><div class="bar-after" style="width:4.5%"></div></div>
+              </div>
+              <div class="ref-desc">拆分为按意图分组的 handlers，完整保留 RuleEngine 对外契约</div>
+            </div>
+            <div class="ref-row">
+              <div class="ref-head"><span class="ref-name">domain/reducers.py</span><span class="ref-delta">6,469 → 766 行 (-88.2%)</span></div>
+              <div class="ref-bars">
+                <div class="bar-track"><div class="bar-before" style="width:91%"></div></div>
+                <div class="bar-track"><div class="bar-after" style="width:10.8%"></div></div>
+              </div>
+              <div class="ref-desc">拆分为按事件族注册分发的 reducers 子包，统一不变量核验</div>
+            </div>
+            <div class="ref-row">
+              <div class="ref-head"><span class="ref-name">simulation/engine.py</span><span class="ref-delta">4,985 → 667 行 (-86.6%)</span></div>
+              <div class="ref-bars">
+                <div class="bar-track"><div class="bar-before" style="width:70%"></div></div>
+                <div class="bar-track"><div class="bar-after" style="width:9.4%"></div></div>
+              </div>
+              <div class="ref-desc">按 windows 分离旅行、例行工作、日程与 NPC 决策边界</div>
+            </div>
+            <div class="ref-row">
+              <div class="ref-head"><span class="ref-name">application/actions.py + 前端核心组件</span><span class="ref-delta">3,063 → 53 行 / LongActionPanel 2,038 → 58 行</span></div>
+              <div class="ref-bars">
+                <div class="bar-track"><div class="bar-before" style="width:43%"></div></div>
+                <div class="bar-track"><div class="bar-after" style="width:1.5%"></div></div>
+              </div>
+              <div class="ref-desc">解耦 dispatch 与前端 API/场景/长行动组件，3,634 后端 + 99 前端全绿</div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <h3 style="font-size: 16px; margin-bottom: 14px;">关键性能、安全与长周期实测基线</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>指标项</th><th>实测结果</th><th>说明与边界</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>并发预取（受控 7 日）</td><td class="good">-42.46% ~ -43.90%</td><td>独立角色配对对照；复杂耦合旧档 -5.47% / -6.41%</td></tr>
+                <tr><td>常规 HTTP 读取 P95</td><td class="good">1.8 / 15.8 / 214.7 ms</td><td>世界列表 / 历史分页 / 玩家视图（均 &lt; 500ms 目标）</td></tr>
+                <tr><td>600 年存档玩家投影</td><td class="good">2899 → 1960 ms</td><td>冷读中位数降 32%，暖读 51 ms，每 200 事件自动快照</td></tr>
+                <tr><td>严格预算写锁 P95</td><td class="good">10.6 µs</td><td>5,218 个写事务样本；物化汇总替代全历史扫描</td></tr>
+                <tr><td>360 世界日真实云端</td><td class="good">23,070 事件 / ~$0.756</td><td>943 次调用、46 人物自治、创世重放 100% 哈希一致</td></tr>
+                <tr><td>6 世界年连续自治</td><td class="good">164,375 提交</td><td>分段重放通过；另完成现代 450 年/修仙 230 年/封建 190 年审计</td></tr>
+                <tr><td>GM 意图分流（300 条）</td><td class="good">F1 = 0.952</td><td>90 条风险集 0.966；高后果误执行修复后 0 写入</td></tr>
+                <tr><td>隐藏秘密防泄漏（200 条）</td><td class="good">0 越权泄漏</td><td>100/100 授权标记精确读回，跨世界与跨分支零穿透</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="boundary-box">
+        <h4>KNOWN ENGINEERING BOUNDARIES · 坦诚记录的当前局限</h4>
+        <ul>
+          <li><strong>高耦合长局墙钟耗时</strong>272 具名人物 + 48 机构的大规模现代都市多月演化中，规则解析与事务提交累计耗时仍较显著，并发预取无法消除共享地点与串行因果边界。</li>
+          <li><strong>长周期日常行为分化</strong>在 53 日无干预现代都市长跑中，训练与交谈步骤占比偏高且极端补给周期仍存在饥渴/休息值波动，需持续优化日常需求权重与世界包开局供给。</li>
+          <li><strong>多进程在线部署边界</strong>当前已完成 <code>RoomCoordinator</code> 并发契约与 PostgreSQL 双时区存储验证；完整多人房间宿主持久化、TLS 认证与多租户集群留待服务端阶段实施。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 07 ROADMAP -->
+  <section id="roadmap">
+    <div class="container">
+      <div class="sec-kicker">07 · DELIVERY PLAN &amp; EVOLUTION</div>
+      <h2 class="sec-title">方案规划：从本地模块化单体到可扩展世界平台</h2>
+      <p class="sec-lead">
+        实施遵循 W01–W11 完整工程依赖矩阵（覆盖 PRD R01–R18 全部需求，不以“删玩法”换交付），并按“先本地确定性闭环 → 再热路径性能下沉 → 后服务端多人与插件生态”三阶段演进。
+      </p>
+
+      <div class="phase-grid">
+        <div class="phase done">
+          <span class="phase-tag">STAGE 1 · 已达成基线（W01–W11）</span>
+          <h3>本地模块化单体与完整闭环</h3>
+          <ul>
+            <li>事件溯源、复式账本、快照分叉与 100% 创世重放</li>
+            <li>六大玩法闭环（关系、日常、调查、经营、政治、战斗成长）</li>
+            <li>多供应商网关、二维速度深度、严格费用预留与格式自纠</li>
+            <li>多题材世界包导入/升级、运行时铁律与 3,634 项后端回归</li>
+          </ul>
+        </div>
+        <div class="phase active">
+          <span class="phase-tag">STAGE 2 · 持续深化优化</span>
+          <h3>长周期模拟性能与社会生态调优</h3>
+          <ul>
+            <li>下沉大规模都市长局的提交与规则解析热路径增量投影</li>
+            <li>优化居民生理需求、休息窗口与多职业生活行为分化</li>
+            <li>扩充世界包作者可视化创作、兼容性迁移与规则模板库</li>
+            <li>完善更多跨背景结构化谈判、长期外交与机构清算链路</li>
+          </ul>
+        </div>
+        <div class="phase future">
+          <span class="phase-tag">STAGE 3 · 已预留契约的平台演进</span>
+          <h3>多人房间服务与隔离插件生态</h3>
+          <ul>
+            <li>基于现有 <code>RoomCoordinator</code> 与 PostgreSQL 契约落地独立联机宿主</li>
+            <li>接入外部身份认证适配器、TLS 与租户级存储配额</li>
+            <li>为第三方不可信规则/媒体插件提供 OS 级进程沙箱隔离</li>
+            <li>基于 Outbox 事件流扩展异步语音、立绘与场景媒体生态</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 08 DOCS INDEX -->
+  <section id="docs">
+    <div class="container">
+      <div class="sec-kicker">08 · PUBLIC SPECIFICATION INDEX</div>
+      <h2 class="sec-title">脱敏公开设计文档目录（9 篇完整规格）</h2>
+      <p class="sec-lead">
+        本公开项目保留全部核心设计文档、架构图源文件与脱敏后的工程成果汇总，已移除所有业务源码、测试迭代中的对话分析与本地环境敏感路径。
+      </p>
+
+      <div class="doc-grid">
+        <a class="doc-card" href="https://github.com/IdlePoetry-zero/world-engine-showcase/blob/main/docs/01-PRD.md" target="_blank" rel="noopener"><span class="doc-num">DOC 01</span><h4>产品需求规格（PRD）</h4><p>R01–R18 需求总表、六类闭环玩法、长行动授权与页面线框。</p></a>
+        <a class="doc-card" href="https://github.com/IdlePoetry-zero/world-engine-showcase/blob/main/docs/02-architecture.md" target="_blank" rel="noopener"><span class="doc-num">DOC 02</span><h4>系统架构设计与边界</h4><p>技术栈选型、模块禁令、行动时序、持久作业与故障矩阵。</p></a>
+        <a class="doc-card" href="https://github.com/IdlePoetry-zero/world-engine-showcase/blob/main/docs/03-contracts.md" target="_blank" rel="noopener"><span class="doc-num">DOC 03</span><h4>数据模型与接口契约</h4><p>核心实体不变量、事件信封、30+ REST 接口与多人协调协议。</p></a>
+        <a class="doc-card" href="https://github.com/IdlePoetry-zero/world-engine-showcase/blob/main/docs/04-simulation.md" target="_blank" rel="noopener"><span class="doc-num">DOC 04</span><h4>GM 与长期世界模拟</h4><p>意图分流、有限临时裁定、分层时间调度与 600 年快进算法。</p></a>
+        <a class="doc-card" href="https://github.com/IdlePoetry-zero/world-engine-showcase/blob/main/docs/05-model-operations.md" target="_blank" rel="noopener"><span class="doc-num">DOC 05</span><h4>模型网关与运行后台</h4><p>多供应商探测、职责路由、速度×深度配置与严格费用账本。</p></a>
+        <a class="doc-card" href="https://github.com/IdlePoetry-zero/world-engine-showcase/blob/main/docs/06-delivery-validation.md" target="_blank" rel="noopener"><span class="doc-num">DOC 06</span><h4>开发实施与验收计划</h4><p>W01–W11 工作包、R01–R18 追踪矩阵、A01–A20 验收与质量门槛。</p></a>
+        <a class="doc-card" href="https://github.com/IdlePoetry-zero/world-engine-showcase/blob/main/docs/07-research-decisions.md" target="_blank" rel="noopener"><span class="doc-num">DOC 07</span><h4>开源参考与架构决策（ADR）</h4><p>12 个开源项目横向分析、借鉴边界与核心设计权衡记录。</p></a>
+        <a class="doc-card" href="https://github.com/IdlePoetry-zero/world-engine-showcase/blob/main/docs/08-design-review.md" target="_blank" rel="noopener"><span class="doc-num">DOC 08</span><h4>设计基线复核记录</h4><p>协议一致性、架构图渲染与接口路由对齐检查记录。</p></a>
+        <a class="doc-card" href="https://github.com/IdlePoetry-zero/world-engine-showcase/blob/main/docs/09-engineering-achievements.md" target="_blank" rel="noopener" style="border-color:rgba(45,212,191,0.4);"><span class="doc-num" style="color:var(--green);">DOC 09 · NEW</span><h4>工程演进与实测成果</h4><p>模块解耦对比、并发预取基准、360 日/百年审计与已知局限。</p></a>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="container footer-inner">
+      <div><strong>万象世界引擎 · World Engine</strong> · 面向开发者的脱敏公开架构与工程成果展示</div>
+      <div>Sanitized Public Project · Design Baseline v1.0 + Verified Engineering Benchmarks</div>
+    </div>
+  </footer>
+
+  <!-- Lightbox -->
+  <div class="lightbox" id="lightbox">
+    <div class="lightbox-inner">
+      <img id="lb-img" src="" alt="" />
+      <div class="lightbox-bar">
+        <span id="lb-title"></span>
+        <button class="btn-ghost" id="lb-close" type="button">CLOSE (ESC)</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Scroll progress
+    const bar = document.getElementById('scroll-progress');
+    window.addEventListener('scroll', () => {
+      const h = document.documentElement;
+      bar.style.width = ((h.scrollTop / (h.scrollHeight - h.clientHeight || 1)) * 100).toFixed(1) + '%';
+    });
+
+    // Fullscreen toggle
+    document.getElementById('btn-fullscreen').addEventListener('click', () => {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    });
+
+    // Tab groups
+    document.querySelectorAll('.tabs').forEach(group => {
+      const shell = group.closest('.tab-shell');
+      group.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          group.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+          shell.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+          btn.classList.add('active');
+          const pane = document.getElementById(btn.dataset.target);
+          if (pane) pane.classList.add('active');
+        });
+      });
+    });
+
+    // Lightbox for UI screenshots & architecture diagram
+    const lb = document.getElementById('lightbox');
+    const lbImg = document.getElementById('lb-img');
+    const lbTitle = document.getElementById('lb-title');
+    function openLb(src, title) {
+      lbImg.src = src; lbTitle.textContent = title; lb.classList.add('open');
+    }
+    document.querySelectorAll('.ui-card').forEach(c => {
+      c.addEventListener('click', () => openLb(c.dataset.full, c.dataset.title));
+    });
+    document.querySelectorAll('.arch-img').forEach(img => {
+      img.addEventListener('click', () => openLb(img.src, img.dataset.lbTitle || img.alt));
+    });
+    const closeLb = () => lb.classList.remove('open');
+    document.getElementById('lb-close').addEventListener('click', closeLb);
+    lb.addEventListener('click', e => { if (e.target === lb) closeLb(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeLb(); });
+  </script>
+</body>
+</html>
